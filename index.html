@@ -1080,6 +1080,7 @@
     .dev-footer-links a{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:24px;border:1px solid rgba(201,168,76,.35);background:rgba(201,168,76,.08);color:var(--gold);font-size:13px;font-weight:700;text-decoration:none;transition:background .2s,color .2s,transform .2s}
     .dev-footer-links a:hover{background:var(--gold);color:#111;transform:translateY(-2px)}
     .dev-footer-copy{font-size:11px;color:var(--text-dim);margin-top:14px}
+    .rank-year-badge{display:inline-block;margin-top:6px;padding:4px 12px;border-radius:20px;border:1px solid rgba(201,168,76,.35);background:rgba(201,168,76,.08);color:var(--gold);font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
   </style>
 
   <script>
@@ -5119,15 +5120,36 @@ let rankingUnsubscribe = null;
     // Já está ouvindo — não registra de novo
     if(rankingUnsubscribe) return;
 
-    rankingUnsubscribe = onSnapshot(doc(db,'config','ranking'), snap => {
-      if(!snap.exists()){showEmpty();return;}
-      const { top30 } = snap.data();
+    // Ano do ranking: vem do reset anual programado pelo Gabriel (config/ranking_season)
+    let rkSeason = null, rkData = null;
+    const nowLocal = ()=>{ const d=new Date(), p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); };
+    function draw(){
+      let year = rkSeason && rkSeason.year ? parseInt(rkSeason.year) : (rkData && rkData.year ? parseInt(rkData.year) : new Date().getFullYear());
+      // O horário do reset já passou e o painel ainda não processou: já mostra o ano novo, zerado
+      const resetDue = !!(rkSeason && rkSeason.resetAt && nowLocal() >= rkSeason.resetAt);
+      if(resetDue) year += 1;
+      const yEl = document.getElementById('rank-year'); if(yEl) yEl.textContent = year;
+      const stale = resetDue || (rkData && rkData.year && parseInt(rkData.year) !== year);
+      if(!rkData || stale){
+        if(stale){
+          if(top3El) top3El.innerHTML = '';
+          if(listEl) listEl.innerHTML = '<div style="text-align:center;padding:48px 16px;color:var(--text-dim);"><div style="font-size:32px;margin-bottom:10px;">🏁</div><div style="font-size:14px;">O Ranking '+year+' acabou de começar!</div><div style="font-size:12px;margin-top:6px;">Agende seus horários e apareça no topo deste ano.</div></div>';
+        } else showEmpty();
+        return;
+      }
+      const top30 = rkData.top30;
       if(!top30 || !top30.length){showEmpty();return;}
       // Filtra apenas quem tem pelo menos 1 visita realizada
       const withVisits = top30.filter(p => p.count > 0);
       if(!withVisits.length){showEmpty();return;}
       renderRankingTop3(withVisits.slice(0,3));
       renderRankingList(withVisits);
+    }
+    onSnapshot(doc(db,'config','ranking_season'), snap => { rkSeason = snap.exists() ? snap.data() : null; draw(); }, e => console.warn('ranking_season:', e));
+    setInterval(draw, 60000);
+    rankingUnsubscribe = onSnapshot(doc(db,'config','ranking'), snap => {
+      rkData = snap.exists() ? snap.data() : null;
+      draw();
     }, e => { console.warn('loadRanking:', e); showEmpty(); });
   }
 
@@ -5731,8 +5753,9 @@ let rankingUnsubscribe = null;
 <div id="sec-ranking" class="section">
   <div class="page" style="max-width:640px;">
     <div style="text-align:center;padding:32px 0 24px;">
-      <div style="font-family:'Bebas Neue',sans-serif;font-size:40px;background:linear-gradient(135deg,#c9a84c,#f0d78c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">🏆 Ranking de Clientes</div>
-      <div style="color:var(--text-muted);font-size:14px;margin-top:6px;">Top 30 dos clientes que mais frequentam e confiam em nosso serviço.</div>
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:40px;background:linear-gradient(135deg,#c9a84c,#f0d78c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">🏆 Ranking de Clientes <span id="rank-year"></span></div>
+      <div id="rank-year-badge" class="rank-year-badge">Ranking do ano atual</div>
+      <div style="color:var(--text-muted);font-size:14px;margin-top:8px;">Top 30 dos clientes que mais frequentam e confiam em nosso serviço.</div>
     </div>
 
     <!-- TOP 3 destaque -->
